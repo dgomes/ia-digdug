@@ -1,6 +1,6 @@
 pillow
 requests
-pygame
+pygame-ce
 aiohttp
 async-timeout
 websockets
