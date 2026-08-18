@@ -113,44 +113,65 @@ async def messages_handler(ws_path, queue):
             r = await websocket.recv()
             queue.put_nowait(r)
 
-
 class Artifact(pygame.sprite.Sprite):
     def __init__(self, *args, **kw):
         self.x, self.y = None, None  # postpone to update_sprite()
-        if not hasattr(self, "sprite"):
-            self.sprite = (SPRITES, (0, 0), (*STAR, *scale((1, 1))))
         self.sprite_id = kw.pop("sprite_id", None)
-        x, y = kw.pop("pos", ((kw.pop("x", 0), kw.pop("y", 0))))
+        x, y = kw.pop("pos", (kw.pop("x", 0), kw.pop("y", 0)))
         self.direction = "left"
 
-        new_pos = scale((x, y))
+        # 初期段階では仮の Surface を割り当てておくか,空にしておく
         self.image = pygame.Surface(CHAR_SIZE)
-        self.rect = pygame.Rect(new_pos + CHAR_SIZE)
-        self.update_sprite((x, y))
+        self.rect = pygame.Rect(0, 0, CHAR_LENGTH, CHAR_LENGTH)
         super().__init__()
 
-    def update_sprite(self, pos=None):
-        if not pos:
-            pos = self.x, self.y
+        # クラスが読み込まれた時点の初期化。SPRITESが無くてもエラーにしない
+        if SPRITES:
+            self.update_sprite((x, y))
         else:
-            pos = scale(pos)
-        self.rect = pygame.Rect(pos + CHAR_SIZE)
+            # まだ画像がない場合は座標の記録だけ行う
+            self.x, self.y = scale((x, y))
+
+    def update_sprite(self, pos=None):
+        # 【超重要ガード】画像データ(SPRITES)のロードが完了していなければ、
+        # fill も blit も一切行わずに安全に処理を抜ける(遅延初期化)
+        if SPRITES is None:
+            return
+
+        if not pos:
+            px, py = self.x, self.y
+        else:
+            px, py = scale(pos)
+
+        self.rect = pygame.Rect(px, py, CHAR_LENGTH, CHAR_LENGTH)
+
+        # 画像がロードされているこのタイミングで初めて Surface を安全に初期化
+        self.image = pygame.Surface(CHAR_SIZE)
         self.image.fill((0, 0, 230))
+
+        # スプライトデータの安全な割り当て
+        if not hasattr(self, "sprite") or self.sprite is None:
+            self.sprite = (SPRITES, (0, 0), (*STAR, *scale((1, 1))))
+        else:
+            # 既存のタプル(SPRITESがNoneだった古いデータ)を最新のSPRITESに差し替え
+            self.sprite = (SPRITES, self.sprite[1], self.sprite[2])
+
         self.image.blit(*self.sprite)
-        # self.image = pygame.transform.scale(self.image, scale((1, 1)))
         self.image.set_colorkey((108, 7, 0))
-        self.x, self.y = pos
+        self.x, self.y = px, py
 
     def update(self, *args, **kw):
         self.update_sprite()
 
-
 class Rock(Artifact):
     def __init__(self, *args, **kw):
-        self.sprite = (SPRITES, (0, 0), (*ROCK[0], *scale((1, 1))))
+        # ガード処理: SPRITES がある場合のみタプルを設定する
+        if SPRITES:
+            self.sprite = (SPRITES, (0, 0), (*ROCK[0], *scale((1, 1))))
+        else:
+            self.sprite = None
         self.name = "rock"
         super().__init__(*args, **kw)
-
 
 class Rope(Artifact):
     def __init__(self, *args, **kw):
@@ -162,42 +183,32 @@ class Rope(Artifact):
         if kw.pop("sprite_id") != "rope":
             return
 
-        if dir in [1, 3]:  # East or West
+        if dir in[1, 3]:  # East or West
             column = len(pos)
             line = 1
         else:
             column = 1
             line = len(pos)
 
-        self.image = pygame.Surface(
-            (
-                column * CHAR_LENGTH,
-                line * CHAR_LENGTH,
-            )
-        )
+        self.image = pygame.Surface((column * CHAR_LENGTH, line * CHAR_LENGTH))
         self.image.set_colorkey((108, 7, 0))
 
-        if dir in [0, 3]:
-            self.rect = pygame.Rect(
-                scale(pos[-1]) + (column * CHAR_LENGTH, line * CHAR_LENGTH)
-            )
+
+        if dir in[0, 3]:
+            px, py = scale(pos[-1])
         else:
-            self.rect = pygame.Rect(
-                scale(pos[0]) + (column * CHAR_LENGTH, line * CHAR_LENGTH)
-            )
-
+            px, py = scale(pos[0])
+        # Rect の格納はタプル結合ではなく直接数値を指定する
+        self.rect = pygame.Rect(px, py, column * CHAR_LENGTH, line * CHAR_LENGTH)
         self.image.fill((0, 0, 230))
-        for p in range(len(pos)):
-            if dir in [1, 3]:
-                self.image.blit(
-                    SPRITES, scale((p, 0)), (*ROPE_EDGE[dir], *scale((1, 1)))
-                )
-            else:
-                self.image.blit(
-                    SPRITES, scale((0, p)), (*ROPE_EDGE[dir], *scale((1, 1)))
-                )
-        # TODO don't use edge all the time...
 
+        for p in range(len(pos)):
+            if dir in[1, 3]:
+                sx, sy = scale((p, 0))
+                self.image.blit(SPRITES, (sx, sy), (*ROPE_EDGE[dir], *scale((1, 1))))
+            else:
+                sx, sy = scale((0, p))
+                self.image.blit(SPRITES, (sx, sy), (*ROPE_EDGE[dir], *scale((1, 1))))
 
 class Fire(Artifact):
     def __init__(self, *args, **kw):
@@ -213,28 +224,19 @@ class Fire(Artifact):
         column = len(pos)
         line = 1
 
-        self.image = pygame.Surface(
-            (
-                column * CHAR_LENGTH,
-                line * CHAR_LENGTH,
-            )
-        )
+        self.image = pygame.Surface((column * CHAR_LENGTH, line * CHAR_LENGTH))
 
         if dir in [0, 3]:
-            self.rect = pygame.Rect(
-                scale(pos[-1]) + (column * CHAR_LENGTH, line * CHAR_LENGTH)
-            )
+            px, py = scale(pos[-1])
         else:
-            self.rect = pygame.Rect(
-                scale(pos[0]) + (column * CHAR_LENGTH, line * CHAR_LENGTH)
-            )
-
+            px, py = scale(pos[0])
+        # Rect の格納はタプル結合ではなく直接数値を指定する
+        self.rect = pygame.Rect(px, py, column * CHAR_LENGTH, line * CHAR_LENGTH)
         self.image.fill((0, 0, 230))
 
         for p in range(len(pos)):
-            self.image.blit(SPRITES, scale((p, 0)), (*FYGAR_FIRE[dir], *scale((1, 1))))
-        # TODO don't use edge all the time...
-
+            sx, sy = scale((p, 0))
+            self.image.blit(SPRITES, (sx, sy), (*FYGAR_FIRE[dir], *scale((1, 1))))
 
 class DigDug(Artifact):
     def __init__(self, *args, **kw):
@@ -346,16 +348,19 @@ def draw_info(SCREEN, text, pos, color=(180, 0, 0), background=None):
 
 
 async def main_loop(q):
-    while True:
-        await main_game()
+    try:
+        while True:
+            await main_game(q)
+    except asyncio.CancelledError:
+        logger.info("メインループが取り消されました。")
 
 
-async def main_game():
+async def main_game(q):
     global SPRITES, SCREEN
 
     main_group = pygame.sprite.LayeredUpdates()
-    weapons_group = pygame.sprite.OrderedUpdates()
-    enemies_group = pygame.sprite.OrderedUpdates()
+    weapons_group = pygame.sprite.RenderUpdates()
+    enemies_group = pygame.sprite.RenderUpdates()
 
     logging.info("Waiting for map information from server")
     state = await q.get()  # first state message includes map information
@@ -371,12 +376,40 @@ async def main_game():
     SCREEN.blit(BACKGROUND, (0, 0))
     main_group.add(DigDug(pos=mapa.digdug_spawn))
 
-    state = {"score": 0, "player": "player1", "digdug": (1, 1)}
+    # 初回の状態を代入
+    state = {**newgame_json, "score": 0, "player": "player1", "digdug": mapa.digdug_spawn}
 
     while True:
         if "size" in state and "map" in state:
+            # データの安全チェック: digdug の位置が None、または入っていない場合は今回はスキップして次を待つ
+            if state.get("digdug") is None:
+                logger.warning("DigDugの位置情報がNoneのため、フレームの初期化をスキップします。")
+                try:
+                    state = json.loads(q.get_nowait())
+                except asyncio.QueueEmpty:
+                    await asyncio.sleep(1 / GAME_SPEED)
+                continue  # whileループの先頭に戻り次のデータを待つ
             # New level! lets clean everything up!
             logger.info("New level! %s", state["level"])
+            # デバッグ用:サーバから届いた生の値をログに出す
+            logger.debug(f"DEBUG - size: {state.get('size')}, digdug: {state.get('digdug')}")
+
+            try:
+                mapa = Map(size=state["size"], mapa=state["map"])
+                BACKGROUND = draw_background(mapa)
+                SCREEN.blit(BACKGROUND, (0, 0))
+
+                main_group.empty()
+                enemies_group.empty()
+                weapons_group.empty()
+
+                # ここで spawning する座標が不正(例:[x, y] ではなく [[x, y]] 等)な可能性あり
+                main_group.add(DigDug(pos=state["digdug"]))
+                mapa.level = state["level"]
+            except Exception as e:
+                logger.error(f"レベル初期化エラー: {e} | spawn位置: {getattr(mapa, 'digdug_spawn', 'None')}")
+                raise e
+
             mapa = Map(size=state["size"], mapa=state["map"])
             BACKGROUND = draw_background(mapa)
 
@@ -388,11 +421,11 @@ async def main_game():
             main_group.add(DigDug(pos=mapa.digdug_spawn))
             mapa.level = state["level"]
 
-        if "digdug" in state:
-            # dig through removing the stone drawned in the background
-            pygame.draw.rect(
-                BACKGROUND, (0, 0, 0), scale(state["digdug"]) + scale((1, 1))
-            )
+        if "digdug" in state and state["digdug"] is not None:
+            dx, dy = scale(state["digdug"])
+            dw, dh = scale((1, 1))
+            # 安全に Rect を作成して穴掘りを描画
+            pygame.draw.rect(BACKGROUND, (0, 0, 0), pygame.Rect(dx, dy, dw, dh))
 
         if "highscores" not in state:
             SCREEN.blit(BACKGROUND, (0, 0))
@@ -401,6 +434,7 @@ async def main_game():
             # clean up and exit
             pygame.display.quit()
             pygame.quit()
+            raise asyncio.CancelledError()
             sys.exit(0)
 
         for event in pygame.event.get():
@@ -548,10 +582,20 @@ async def main_game():
 
         try:
             state = json.loads(q.get_nowait())
-        except asyncio.queues.QueueEmpty:
+        except asyncio.QueueEmpty:
+        # キューが空の時は 1/FPS 秒待機してループを譲る(CPU使用率100%化を防止)
             await asyncio.sleep(1.0 / GAME_SPEED)
             continue
 
+# Entry point
+async def connect(ws_path, queue):
+    try:
+        async with asyncio.TaskGroup() as tg:
+            tg.create_task(messages_handler(ws_path, queue))
+            tg.create_task(main_loop(queue))
+    except* Exception as eg:
+        for e in eg.exceptions:
+            logger.error(f"タスクエラーが発生しました: {e}")
 
 if __name__ == "__main__":
     SERVER = os.environ.get("SERVER", "localhost")
@@ -566,15 +610,11 @@ if __name__ == "__main__":
     args = parser.parse_args()
     SCALE = args.scale
 
-    LOOP = asyncio.get_event_loop()
     pygame.font.init()
     q = asyncio.Queue()
 
     ws_path = f"ws://{args.server}:{args.port}/viewer"
-
     try:
-        LOOP.run_until_complete(
-            asyncio.gather(messages_handler(ws_path, q), main_loop(q))
-        )
-    finally:
-        LOOP.stop()
+        asyncio.run(connecter(ws_path, q))
+    except (KeyboardInterrupt, asyncio.CancelledError):
+        logger.info("ユーザーによって終了されました。")
