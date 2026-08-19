@@ -194,7 +194,6 @@ class Rope(Artifact):
         self.image = pygame.Surface((column * CHAR_LENGTH, line * CHAR_LENGTH))
         self.image.set_colorkey((108, 7, 0))
 
-
         if dir in [0, 3]:
             px, py = scale(pos[-1])
         else:
@@ -615,6 +614,7 @@ if __name__ == "__main__":
     q = asyncio.Queue()
 
     ws_path = f"ws://{args.server}:{args.port}/viewer"
+
     try:
         asyncio.run(connect(ws_path, q))
     except (KeyboardInterrupt, asyncio.CancelledError):
