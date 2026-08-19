@@ -2,7 +2,7 @@
 from __future__ import annotations
 import argparse
 import asyncio
-from datetime import datetime
+from datetime import datetime, timezone
 import json
 import logging
 import os.path
@@ -14,6 +14,7 @@ import requests
 import websockets
 from requests import RequestException
 from websockets.legacy.protocol import WebSocketCommonProtocol
+from websockets.protocol import State
 
 from game import Game
 
@@ -88,8 +89,9 @@ class GameServer:
         if self.current_player:
             await self.current_player.ws.send(json.dumps(game_info))
 
-    async def incomming_handler(self, websocket: WebSocketCommonProtocol, path: str):
+    async def incoming_handler(self, websocket: WebSocketCommonProtocol):
         """Process new clients arriving at the server."""
+        path = websocket.request.path
         try:
             async for message in websocket:
                 data = json.loads(message)
@@ -149,7 +151,8 @@ class GameServer:
             logger.info("Waiting for player")
             self.current_player = await self.players.get()
 
-            if self.current_player.ws.closed:
+            # 接続状態が「CLOSED(切断)」であるかを直接判定する
+            if self.current_player.ws.state is State.CLOSED:
                 logger.error("<%s> disconnect while waiting", self.current_player.name)
                 continue
 
@@ -172,7 +175,7 @@ class GameServer:
 
                     if state := await self.game.next_frame():
                         state["player"] = self.current_player.name
-                        state["ts"] = datetime.utcnow().astimezone().timestamp()
+                        state["ts"] = datetime.now(timezone.utc).astimezone().timestamp()
                         state = json.dumps(state)
 
                         await self.current_player.ws.send(state)
@@ -233,8 +236,11 @@ if __name__ == "__main__":
         game_loop_task = asyncio.ensure_future(g.mainloop())
 
         logger.info("Listenning @ %s:%s", args.bind, args.port)
-        websocket_server = websockets.serve(g.incomming_handler, args.bind, args.port)
+        websocket_server = websockets.serve(g.incoming_handler, args.bind, args.port)
 
         await asyncio.gather(websocket_server, game_loop_task)
 
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        print("\nServer was safely shut down by Player")

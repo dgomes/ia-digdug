@@ -66,11 +66,11 @@ class Rope:
 
         if new_pos in self._pos:  # we hit a wall
             return self.__reset_rope()
-        
+
         for e in _enemies:  # rope caught fire
             if isinstance(e,Fygar) and e.fire and any(p in self._pos for p in e.fire):
                 return self.__reset_rope()
-            
+
         self._pos.append(new_pos)
 
         self._dir = direction
@@ -304,7 +304,7 @@ class Game:
                 self._enemies,
                 self._digdug,
             )
- 
+
         for rock in self._rocks:
             rock.move(self.map, digdug=self._digdug, rocks=self._rocks)
 
