@@ -118,7 +118,7 @@ class Artifact(pygame.sprite.Sprite):
     def __init__(self, *args, **kw):
         self.x, self.y = None, None  # postpone to update_sprite()
         self.sprite_id = kw.pop("sprite_id", None)
-        x, y = kw.pop("pos", (kw.pop("x", 0), kw.pop("y", 0)))
+        x, y = kw.pop("pos", ((kw.pop("x", 0), kw.pop("y", 0))))
         self.direction = "left"
 
         # 初期段階では仮の Surface を割り当てておくか,空にしておく
