@@ -203,7 +203,7 @@ class Rope(Artifact):
         self.image.fill((0, 0, 230))
 
         for p in range(len(pos)):
-            if dir in[1, 3]:
+            if dir in [1, 3]:
                 sx, sy = scale((p, 0))
                 self.image.blit(SPRITES, (sx, sy), (*ROPE_EDGE[dir], *scale((1, 1))))
             else:
