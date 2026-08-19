@@ -243,4 +243,4 @@ if __name__ == "__main__":
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
-        print("\nサーバがユーザによって安全に停止されました")
+        print("\nServer was safely shut down by Player")

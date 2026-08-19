@@ -76,6 +76,7 @@ SCALE = 1
 COLORS = {
     "white": (255, 255, 255),
     "red": (255, 0, 0),
+    "dark_red": (180, 0, 0),
     "pink": (255, 105, 180),
     "blue": (135, 206, 235),
     "orange": (255, 165, 0),
@@ -327,7 +328,7 @@ def draw_background(mapa):
     return background
 
 
-def draw_info(SCREEN, text, pos, color=(180, 0, 0), background=None):
+def draw_info(SCREEN, text, pos, color=COLORS["dark_red"], background=None):
     myfont = pygame.font.Font(None, int(22 / SCALE))
     textsurface = myfont.render(text, True, color, background)
 
@@ -352,7 +353,7 @@ async def main_loop(q):
         while True:
             await main_game(q)
     except asyncio.CancelledError:
-        logger.info("メインループが取り消されました。")
+        logger.info("Main loop has been canceled")
 
 
 async def main_game(q):
@@ -381,17 +382,17 @@ async def main_game(q):
 
     while True:
         if "size" in state and "map" in state:
-            # データの安全チェック: digdug の位置が None、または入っていない場合は今回はスキップして次を待つ
+            # データの安全チェック: digdug の位置が None 又は入っていない場合は今回はスキップして次を待つ
             if state.get("digdug") is None:
-                logger.warning("DigDugの位置情報がNoneのため、フレームの初期化をスキップします。")
+                logger.warning("Flame initialization skipped by DigDug's position is None")
                 try:
                     state = json.loads(q.get_nowait())
                 except asyncio.QueueEmpty:
                     await asyncio.sleep(1 / GAME_SPEED)
-                continue  # whileループの先頭に戻り次のデータを待つ
+                continue  # while loopの先頭に戻り次のデータを待つ
             # New level! lets clean everything up!
             logger.info("New level! %s", state["level"])
-            # デバッグ用:サーバから届いた生の値をログに出す
+            # debug用:サーバから届いた生の値をログに出す
             logger.debug(f"DEBUG - size: {state.get('size')}, digdug: {state.get('digdug')}")
 
             try:
@@ -407,7 +408,7 @@ async def main_game(q):
                 main_group.add(DigDug(pos=state["digdug"]))
                 mapa.level = state["level"]
             except Exception as e:
-                logger.error(f"レベル初期化エラー: {e} | spawn位置: {getattr(mapa, 'digdug_spawn', 'None')}")
+                logger.error(f"level inititialization error: {e} | spawn位置: {getattr(mapa, 'digdug_spawn', 'None')}")
                 raise e
 
             mapa = Map(size=state["size"], mapa=state["map"])
@@ -460,14 +461,14 @@ async def main_game(q):
                 SCREEN,
                 f"{state['lives']}",
                 (SCREEN.get_width() / 4 + w, 1),
-                color=(255, 0, 0),
+                color=COLORS["red"],
             )
             w, h = draw_info(SCREEN, "level: ", (2 * SCREEN.get_width() / 4, 1))
             draw_info(
                 SCREEN,
                 f"{state['level']}",
                 (2 * SCREEN.get_width() / 4 + w, 1),
-                color=(255, 0, 0),
+                color=COLORS["red"],
             )
 
         if "step" in state:
@@ -476,7 +477,7 @@ async def main_game(q):
                 SCREEN,
                 f"{state['step']}",
                 (3 * SCREEN.get_width() / 4 + w, 1),
-                color=(255, 0, 0),
+                color=COLORS["red"],
             )
 
         if "digdug" in state:
@@ -583,7 +584,7 @@ async def main_game(q):
         try:
             state = json.loads(q.get_nowait())
         except asyncio.QueueEmpty:
-        # キューが空の時は 1/FPS 秒待機してループを譲る(CPU使用率100%化を防止)
+        # Queue が空の時は 1/FPS 秒待機してループを譲る(CPU使用率100%化を防止)
             await asyncio.sleep(1.0 / GAME_SPEED)
             continue
 
@@ -595,7 +596,7 @@ async def connect(ws_path, queue):
             tg.create_task(main_loop(queue))
     except* Exception as eg:
         for e in eg.exceptions:
-            logger.error(f"タスクエラーが発生しました: {e}")
+            logger.error(f"Task error: {e}")
 
 if __name__ == "__main__":
     SERVER = os.environ.get("SERVER", "localhost")
@@ -615,6 +616,6 @@ if __name__ == "__main__":
 
     ws_path = f"ws://{args.server}:{args.port}/viewer"
     try:
-        asyncio.run(connecter(ws_path, q))
+        asyncio.run(connect(ws_path, q))
     except (KeyboardInterrupt, asyncio.CancelledError):
-        logger.info("ユーザーによって終了されました。")
+        logger.info("Closed by Player")
