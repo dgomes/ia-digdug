@@ -183,7 +183,7 @@ class Rope(Artifact):
         if kw.pop("sprite_id") != "rope":
             return
 
-        if dir in[1, 3]:  # East or West
+        if dir in [1, 3]:  # East or West
             column = len(pos)
             line = 1
         else:
@@ -194,7 +194,7 @@ class Rope(Artifact):
         self.image.set_colorkey((108, 7, 0))
 
 
-        if dir in[0, 3]:
+        if dir in [0, 3]:
             px, py = scale(pos[-1])
         else:
             px, py = scale(pos[0])
